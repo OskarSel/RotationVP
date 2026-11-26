@@ -1830,11 +1830,12 @@ const CHAPTER_2_LESSONS = [
     showAnimation: true,
     isTest: false,
     animation: {
-      caption: "The Middle Blocker (MB), in Zone 3, shuffles sideways along the net to get in front of the opponent's attacker before they hit.",
+      caption: "The Middle Blocker (MB), in Zone 3, shuffles sideways along the net and jumps to block the opponent's attacker before the ball crosses.",
       activeZones: [3],
       labels: { 3: "MB" },
-      motions: { 3: { dx: 14, dy: 0 } },
-      ball: null,
+      motions: { 3: { dx: 14, dy: 0, jump: true } },
+      opponents: [{ x: 66, y: -24, label: "OH", jump: true }],
+      ball: { path: [{ x: 78, y: -34 }, { x: 60, y: 22 }] },
     },
     quiz: [
       {
@@ -4818,10 +4819,11 @@ const CHAPTER_4_LESSONS = [
     showAnimation: true,
     isTest: false,
     animation: {
-      caption: "As the pass travels toward the target, the Outside Hitter — who started deeper for a running start — approaches the net to time their attack.",
+      caption: "As the pass travels toward the target, the Outside Hitter — who started deeper for a running start — approaches the net to time their attack, while the opposing blockers start forming across the net.",
       activeZones: [6, 4],
       labels: { 6: "R", 4: "OH" },
       motions: { 4: { dx: 0, dy: -10 } },
+      opponents: [{ x: 14, y: -24, label: "B1" }, { x: 30, y: -22, label: "B2", jump: true }],
       ball: { path: [{ x: 50, y: -8 }, { x: 50, y: 66 }, { x: 20, y: 14 }] },
     },
     quiz: [

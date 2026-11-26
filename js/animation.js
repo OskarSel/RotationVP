@@ -42,6 +42,7 @@ const DOT_WINDUP_MS = 130;
 const DOT_LEG_MS = 1650;
 const BALL_LEG_MS = 1150;
 const BALL_LEG_GAP_MS = 220;
+const JUMP_PEAK_FRACTION = 0.82; // how far into a mover's travel its jump peaks — late, like a real approach-and-jump
 
 /** Slow-fast-slow, symmetric — so the ball's arc apex (which peaks at
  *  eased === 0.5) lands at the temporal midpoint of the leg, the way a
@@ -131,6 +132,16 @@ function renderCourtAnimation(lesson) {
   const motions = scene.motions || {};
   const labels = scene.labels || {};
 
+  // Opponent markers (e.g. a block forming above the net while our own
+  // team is shown below it) — static placements in the extended negative-y
+  // region, styled muted so they read as "the other team" rather than
+  // competing with our own gold active dots. Opt-in per scene: lessons
+  // that don't need the opposing side get the usual compact viewBox.
+  const opponents = Array.isArray(scene.opponents) ? scene.opponents : [];
+  const hasOpponents = opponents.length > 0;
+  const vbTop = hasOpponents ? -42 : -14;
+  const vbHeight = hasOpponents ? 142 : 114;
+
   // A static reference formation (this chapter's rotation diagrams): exact
   // hand-placed positions copied from the source diagram, rather than the
   // fixed six-zone grid every other animation uses. No motion, no ball —
@@ -172,12 +183,24 @@ function renderCourtAnimation(lesson) {
 
       dots += `
         <g class="court-dot${isActive ? ' court-dot--active' : ''}" data-zone="${zone}"
-           style="transform: translate(0px,0px);" data-dx="${motion ? motion.dx : 0}" data-dy="${motion ? motion.dy : 0}">
+           style="transform: translate(0px,0px);" data-dx="${motion ? motion.dx : 0}" data-dy="${motion ? motion.dy : 0}"
+           data-jump="${motion && motion.jump ? '1' : ''}">
           <circle cx="${pos.x}" cy="${pos.y}" r="${isActive ? 8.2 : 4.5}"/>
           <text x="${pos.x}" y="${pos.y}" dy="0.35em">${label}</text>
         </g>`;
     });
   }
+
+  // Opponent dots: not movers (no dx/dy), but can still jump in place —
+  // e.g. a blocker rising to meet an attack timed from our own side.
+  let opponentDots = '';
+  opponents.forEach((o, i) => {
+    opponentDots += `
+      <g class="court-dot court-dot--opponent" data-opponent="${i}" data-jump="${o.jump ? '1' : ''}">
+        <circle cx="${o.x}" cy="${o.y}" r="7.4"/>
+        <text x="${o.x}" y="${o.y}" dy="0.35em">${o.label || ''}</text>
+      </g>`;
+  });
 
   // Ball path: an array of 2+ waypoints, e.g. pass -> set -> attack away.
   // Rendered as one guide segment per leg (each draws in as the ball
@@ -200,7 +223,7 @@ function renderCourtAnimation(lesson) {
   }
 
   stage.innerHTML = `
-    <svg class="court-svg" viewBox="0 -14 100 114" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Top-down diagram of a volleyball court half showing player positions">
+    <svg class="court-svg" viewBox="0 ${vbTop} 100 ${vbHeight}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Top-down diagram of a volleyball court half showing player positions${hasOpponents ? ', with opposing blockers at the net' : ''}">
       <defs>
         <marker id="court-arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 Z"/>
@@ -211,6 +234,7 @@ function renderCourtAnimation(lesson) {
       <line class="court-attack-line" x1="4" y1="36" x2="96" y2="36"/>
       ${guides}
       ${ballGuides}
+      ${opponentDots}
       ${dots}
       ${ballDot}
     </svg>
@@ -340,15 +364,45 @@ function renderCourtAnimation(lesson) {
           ballEl.setAttribute('cy', path[0].y);
         }
         stage.querySelectorAll('.court-impact').forEach((el) => el.remove());
+        stage.querySelectorAll('.court-dot[data-jump="1"] circle').forEach((c) => { c.style.animation = 'none'; });
         // Force reflow so the reset actually applies before re-animating.
         // eslint-disable-next-line no-unused-expressions
         stage.offsetHeight;
         dotMovers.forEach((el) => { el.style.transition = ''; });
         dotGuides.forEach((g) => { g.style.transition = ''; });
         ballGuideLines.forEach((g) => { g.style.transition = ''; });
+        stage.querySelectorAll('.court-dot[data-jump="1"] circle').forEach((c) => { c.style.animation = ''; });
       }
 
       const reduced = prefersReducedMotion();
+
+      /** Pops any dot flagged data-jump="1" — a quick radius pulse on its
+       *  circle (never its transform, which movers already use for travel)
+       *  timed to peak late, like a real approach-and-jump, with a small
+       *  impact ring at the peak for the "contact" moment. Movers jump
+       *  during their launch leg; stationary opponents (e.g. blockers)
+       *  jump in place as soon as Play is pressed. */
+      function launchJumps() {
+        if (reduced) return;
+        stage.querySelectorAll('.court-dot[data-jump="1"]').forEach((el) => {
+          const isOpponent = el.classList.contains('court-dot--opponent');
+          const circle = el.querySelector('circle');
+          if (!circle) return;
+          let ringX = Number(circle.getAttribute('cx'));
+          let ringY = Number(circle.getAttribute('cy'));
+          if (!isOpponent) {
+            ringX += Number(el.dataset.dx) || 0;
+            ringY += Number(el.dataset.dy) || 0;
+          }
+          setTimeout(() => {
+            circle.style.animation = `courtDotJump ${DOT_LEG_MS}ms ease-out`;
+            circle.addEventListener('animationend', () => { circle.style.animation = ''; }, { once: true });
+            setTimeout(() => {
+              spawnImpactRing(stage.querySelector('.court-svg'), ringX, ringY, { size: 'sm', color: 'white' });
+            }, DOT_LEG_MS * JUMP_PEAK_FRACTION);
+          }, isOpponent ? 0 : DOT_WINDUP_MS);
+        });
+      }
 
       function launchDots() {
         dotMovers.forEach((el) => {
@@ -397,12 +451,14 @@ function renderCourtAnimation(lesson) {
         setTimeout(() => {
           requestAnimationFrame(() => {
             launchDots();
+            launchJumps();
             if (ballEl) animateBall(ballEl, [...ballGuideLines]);
           });
         }, 220);
       } else {
         requestAnimationFrame(() => {
           launchDots();
+          launchJumps();
           if (ballEl) animateBall(ballEl, [...ballGuideLines]);
         });
       }

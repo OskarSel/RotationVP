@@ -749,6 +749,23 @@
 .court-dot--active circle { fill: var(--color-gold); stroke: rgba(12, 18, 32, 0.4); stroke-width: 0.6; }
 .court-dot--active text { fill: var(--color-feedback-ink); font-size: 4.8px; font-weight: 800; }
 
+/* Opponent markers (e.g. blockers shown above the net) — present but
+   deliberately muted, so they read as "the other team" and never compete
+   with our own gold active dots for attention. Never breathes. */
+.court-dot--opponent circle { fill: rgba(239, 238, 234, 0.22); stroke: rgba(239, 238, 234, 0.55); stroke-width: 0.6; animation: none; }
+.court-dot--opponent text { fill: rgba(239, 238, 234, 0.8); font-size: 4.2px; font-weight: 700; }
+
+/* "Jump" pulse — a quick scale-up on the circle only (never the mover's
+   own translate), peaking late in its travel like a real approach and
+   jump. Triggered by animation.js setting style.animation inline, which
+   overrides the breathing-glow animation above for its duration. */
+.court-dot circle { transform-box: fill-box; transform-origin: center; }
+@keyframes courtDotJump {
+  0%, 55% { transform: scale(1); }
+  82% { transform: scale(1.38); }
+  100% { transform: scale(1); }
+}
+
 /* Soft breathing glow on the movers, before Play is pressed — draws the
    eye toward what's about to happen. Settles once the diagram has run. */
 .court-dot--active circle { animation: courtDotBreathe 2.6s ease-in-out infinite; }
