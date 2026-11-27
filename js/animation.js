@@ -85,6 +85,22 @@ function spawnImpactRing(svg, x, y, { size = 'md', color = 'gold' } = {}) {
   setTimeout(() => ring.remove(), 900); // safety net if animationend never fires
 }
 
+/** Spawns a tiny fading "ghost" at (x, y) — called repeatedly (throttled)
+ *  while the ball travels, so it leaves a brief comet-like trail instead
+ *  of moving as a bare dot. */
+function spawnBallTrail(svg, x, y) {
+  if (prefersReducedMotion()) return;
+  const ghost = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  ghost.setAttribute('cx', x);
+  ghost.setAttribute('cy', y);
+  ghost.setAttribute('r', 2.3);
+  ghost.setAttribute('class', 'court-ball-trail');
+  ghost.style.transformOrigin = `${x}px ${y}px`;
+  svg.appendChild(ghost);
+  ghost.addEventListener('animationend', () => ghost.remove(), { once: true });
+  setTimeout(() => ghost.remove(), 700);
+}
+
 /** One-shot: draws the static court lines in the moment the panel first
  *  enters view (or immediately, if it's already on screen). */
 function initCourtEntrance(svg) {
@@ -155,6 +171,7 @@ function renderCourtAnimation(lesson) {
     customLayout.forEach((p, i) => {
       dots += `
         <g class="court-dot court-dot--active court-dot--static" data-zone="custom-${i}">
+          <ellipse class="court-dot__shadow" cx="${p.x}" cy="${(p.y + 1.8).toFixed(2)}" rx="6.7" ry="2.6"/>
           <circle cx="${p.x}" cy="${p.y}" r="8.2"/>
           <text x="${p.x}" y="${p.y}" dy="0.35em">${p.label}</text>
         </g>`;
@@ -181,11 +198,13 @@ function renderCourtAnimation(lesson) {
             marker-end="url(#court-arrowhead)" stroke-dasharray="${len}" stroke-dashoffset="${len}"/>`;
       }
 
+      const r = isActive ? 8.2 : 4.5;
       dots += `
         <g class="court-dot${isActive ? ' court-dot--active' : ''}" data-zone="${zone}"
            style="transform: translate(0px,0px);" data-dx="${motion ? motion.dx : 0}" data-dy="${motion ? motion.dy : 0}"
            data-jump="${motion && motion.jump ? '1' : ''}">
-          <circle cx="${pos.x}" cy="${pos.y}" r="${isActive ? 8.2 : 4.5}"/>
+          <ellipse class="court-dot__shadow" cx="${pos.x}" cy="${(pos.y + r * 0.22).toFixed(2)}" rx="${(r * 0.82).toFixed(2)}" ry="${(r * 0.32).toFixed(2)}"/>
+          <circle cx="${pos.x}" cy="${pos.y}" r="${r}"/>
           <text x="${pos.x}" y="${pos.y}" dy="0.35em">${label}</text>
         </g>`;
     });
@@ -197,6 +216,7 @@ function renderCourtAnimation(lesson) {
   opponents.forEach((o, i) => {
     opponentDots += `
       <g class="court-dot court-dot--opponent" data-opponent="${i}" data-jump="${o.jump ? '1' : ''}">
+        <ellipse class="court-dot__shadow" cx="${o.x}" cy="${(o.y + 1.6).toFixed(2)}" rx="6.1" ry="2.4"/>
         <circle cx="${o.x}" cy="${o.y}" r="7.4"/>
         <text x="${o.x}" y="${o.y}" dy="0.35em">${o.label || ''}</text>
       </g>`;
@@ -219,7 +239,15 @@ function renderCourtAnimation(lesson) {
           marker-end="url(#court-arrowhead)" stroke-dasharray="${len}" stroke-dashoffset="${len}"/>`;
     }
     const start = ballPath[0];
-    ballDot = `<circle class="court-ball" cx="${start.x}" cy="${start.y}" r="2.6" data-path='${JSON.stringify(ballPath)}'/>`;
+    ballDot = `
+      <g class="court-ball" data-path='${JSON.stringify(ballPath)}' style="transform: translate(${start.x}px, ${start.y}px);">
+        <g class="court-ball__spin">
+          <circle r="2.6"/>
+          <path class="court-ball__seam" d="M-2.2,-0.5 Q0,-2.3 2.2,-0.5"/>
+          <path class="court-ball__seam" d="M-2.2,0.6 Q0,2.3 2.2,0.6"/>
+          <path class="court-ball__seam" d="M-2.3,0.05 Q0,0.05 2.3,0.05"/>
+        </g>
+      </g>`;
   }
 
   stage.innerHTML = `
@@ -228,7 +256,33 @@ function renderCourtAnimation(lesson) {
         <marker id="court-arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 Z"/>
         </marker>
+        <radialGradient id="court-floor-glow" cx="50%" cy="0%" r="95%">
+          <stop offset="0%" stop-color="rgba(232,163,61,0.12)"/>
+          <stop offset="45%" stop-color="rgba(255,255,255,0.025)"/>
+          <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
+        </radialGradient>
+        <radialGradient id="dot-grad-gold" cx="35%" cy="30%" r="75%">
+          <stop offset="0%" stop-color="#FBD9A0"/>
+          <stop offset="55%" stop-color="#E8A33D"/>
+          <stop offset="100%" stop-color="#B9791E"/>
+        </radialGradient>
+        <radialGradient id="dot-grad-neutral" cx="35%" cy="30%" r="75%">
+          <stop offset="0%" stop-color="rgba(239,238,234,0.38)"/>
+          <stop offset="100%" stop-color="rgba(239,238,234,0.12)"/>
+        </radialGradient>
+        <radialGradient id="dot-grad-opponent" cx="35%" cy="30%" r="75%">
+          <stop offset="0%" stop-color="rgba(239,238,234,0.42)"/>
+          <stop offset="100%" stop-color="rgba(239,238,234,0.16)"/>
+        </radialGradient>
+        <radialGradient id="ball-grad" cx="32%" cy="28%" r="80%">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="70%" stop-color="#eef0f2"/>
+          <stop offset="100%" stop-color="#c7cbd1"/>
+        </radialGradient>
       </defs>
+      <rect class="court-floor" x="4" y="2" width="92" height="96" rx="2" fill="url(#court-floor-glow)"/>
+      <line class="court-antenna" x1="4" y1="2" x2="4" y2="-9"/>
+      <line class="court-antenna" x1="96" y1="2" x2="96" y2="-9"/>
       <rect class="court-outline" x="4" y="2" width="92" height="96" rx="2" pathLength="376" stroke-dasharray="376" stroke-dashoffset="376"/>
       <line class="court-net" x1="4" y1="2" x2="96" y2="2" pathLength="92" stroke-dasharray="92" stroke-dashoffset="92"/>
       <line class="court-attack-line" x1="4" y1="36" x2="96" y2="36"/>
@@ -279,8 +333,24 @@ function renderCourtAnimation(lesson) {
    *  pop slightly at the apex instead of sliding flat. */
   function animateBall(ballEl, guideLines) {
     const path = JSON.parse(ballEl.dataset.path);
+    const spinEl = ballEl.querySelector('.court-ball__spin');
+    const svg = ballEl.ownerSVGElement;
     const reduced = prefersReducedMotion();
     let legIndex = 0;
+
+    function setPos(x, y) {
+      ballEl.style.transform = `translate(${x}px, ${y}px)`;
+    }
+
+    /** The final leg's arrival gets a second, slightly delayed ring on top
+     *  of the usual one — a "double thump" that reads as a harder contact
+     *  (a spike meeting the floor or the block) rather than a soft tap. */
+    function landingImpact(x, y, isFinalLeg) {
+      spawnImpactRing(svg, x, y, { size: isFinalLeg ? 'lg' : 'sm', color: isFinalLeg ? 'gold' : 'white' });
+      if (isFinalLeg) {
+        setTimeout(() => spawnImpactRing(svg, x, y, { size: 'md', color: 'gold' }), 110);
+      }
+    }
 
     function runLeg() {
       if (legIndex >= path.length - 1) return;
@@ -293,15 +363,15 @@ function renderCourtAnimation(lesson) {
       legIndex += 1;
 
       if (reduced) {
-        ballEl.setAttribute('cx', to.x);
-        ballEl.setAttribute('cy', to.y);
+        setPos(to.x, to.y);
         if (guide) guide.style.strokeDashoffset = '0';
-        spawnImpactRing(ballEl.ownerSVGElement, to.x, to.y, { size: isFinalLeg ? 'lg' : 'sm', color: isFinalLeg ? 'gold' : 'white' });
+        landingImpact(to.x, to.y, isFinalLeg);
         setTimeout(runLeg, 60);
         return;
       }
 
       const guideLen = guide ? Number(guide.getAttribute('stroke-dasharray')) || dist : 0;
+      let lastTrailAt = 0;
 
       const startTime = performance.now();
       function frame(now) {
@@ -312,21 +382,23 @@ function renderCourtAnimation(lesson) {
         const arc = Math.sin(Math.PI * eased); // 0 -> 1 -> 0 across the leg
         const scale = 1 + arc * 0.28;
         const spin = eased * 220;
-        ballEl.setAttribute('cx', x);
-        ballEl.setAttribute('cy', y - arc * lift);
-        ballEl.style.transform = `rotate(${spin}deg) scale(${scale})`;
-        ballEl.style.transformOrigin = `${x}px ${(y - arc * lift).toFixed(2)}px`;
+        const liftedY = y - arc * lift;
+        setPos(x, liftedY);
+        if (spinEl) spinEl.style.transform = `rotate(${spin}deg) scale(${scale})`;
         // The guide line's reveal tracks the ball's own eased progress
         // frame-for-frame, so the arrow is always drawn exactly as far as
         // the ball has actually traveled — never ahead, never behind.
         if (guide) guide.style.strokeDashoffset = String(guideLen * (1 - eased));
+        if (now - lastTrailAt > 55) {
+          lastTrailAt = now;
+          spawnBallTrail(svg, x, liftedY);
+        }
         if (t < 1) {
           ballRafId = requestAnimationFrame(frame);
         } else {
-          ballEl.setAttribute('cx', to.x);
-          ballEl.setAttribute('cy', to.y);
-          ballEl.style.transform = '';
-          spawnImpactRing(ballEl.ownerSVGElement, to.x, to.y, { size: isFinalLeg ? 'lg' : 'sm', color: isFinalLeg ? 'gold' : 'white' });
+          setPos(to.x, to.y);
+          if (spinEl) spinEl.style.transform = '';
+          landingImpact(to.x, to.y, isFinalLeg);
           setTimeout(runLeg, BALL_LEG_GAP_MS);
         }
       }
@@ -359,11 +431,11 @@ function renderCourtAnimation(lesson) {
         ballGuideLines.forEach((g) => { g.style.transition = 'none'; g.style.strokeDashoffset = g.getAttribute('stroke-dasharray'); });
         if (ballEl) {
           const path = JSON.parse(ballEl.dataset.path);
-          ballEl.style.transform = '';
-          ballEl.setAttribute('cx', path[0].x);
-          ballEl.setAttribute('cy', path[0].y);
+          ballEl.style.transform = `translate(${path[0].x}px, ${path[0].y}px)`;
+          const spinEl = ballEl.querySelector('.court-ball__spin');
+          if (spinEl) spinEl.style.transform = '';
         }
-        stage.querySelectorAll('.court-impact').forEach((el) => el.remove());
+        stage.querySelectorAll('.court-impact, .court-ball-trail').forEach((el) => el.remove());
         stage.querySelectorAll('.court-dot[data-jump="1"] circle').forEach((c) => { c.style.animation = 'none'; });
         // Force reflow so the reset actually applies before re-animating.
         // eslint-disable-next-line no-unused-expressions

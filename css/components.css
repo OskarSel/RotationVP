@@ -737,7 +737,26 @@
 .court-guide--ball { stroke: rgba(239, 238, 234, 0.65); }
 #court-arrowhead path { fill: rgba(232, 163, 61, 0.7); }
 
-.court-dot circle { fill: rgba(239, 238, 234, 0.18); transition: fill 200ms var(--ease); }
+/* Subtle floor glow (brighter near the net, fading toward the baseline)
+   and antenna posts — background texture that makes the diagram read as
+   a lit court rather than a bare line drawing. Painted first, under
+   everything else. */
+.court-floor { pointer-events: none; }
+.court-antenna {
+  stroke: rgba(232, 163, 61, 0.55);
+  stroke-width: 0.7;
+  stroke-dasharray: 1.4 1.1;
+  opacity: 0;
+  transition: opacity 500ms var(--ease) 750ms;
+}
+.court-svg--drawn .court-antenna { opacity: 1; }
+
+/* A soft contact-shadow ellipse under every marker — cheap depth cue that
+   keeps dots from reading as flat stickers on the floor. Moves together
+   with its dot since it lives inside the same <g>. */
+.court-dot__shadow { fill: rgba(0, 0, 0, 0.38); filter: blur(0.5px); }
+
+.court-dot circle { fill: url(#dot-grad-neutral); transition: fill 200ms var(--ease); }
 .court-dot text {
   font-family: var(--font-display);
   font-weight: 700;
@@ -746,13 +765,13 @@
   text-anchor: middle;
   pointer-events: none;
 }
-.court-dot--active circle { fill: var(--color-gold); stroke: rgba(12, 18, 32, 0.4); stroke-width: 0.6; }
+.court-dot--active circle { fill: url(#dot-grad-gold); stroke: rgba(12, 18, 32, 0.4); stroke-width: 0.6; }
 .court-dot--active text { fill: var(--color-feedback-ink); font-size: 4.8px; font-weight: 800; }
 
 /* Opponent markers (e.g. blockers shown above the net) — present but
    deliberately muted, so they read as "the other team" and never compete
    with our own gold active dots for attention. Never breathes. */
-.court-dot--opponent circle { fill: rgba(239, 238, 234, 0.22); stroke: rgba(239, 238, 234, 0.55); stroke-width: 0.6; animation: none; }
+.court-dot--opponent circle { fill: url(#dot-grad-opponent); stroke: rgba(239, 238, 234, 0.55); stroke-width: 0.6; animation: none; }
 .court-dot--opponent text { fill: rgba(239, 238, 234, 0.8); font-size: 4.2px; font-weight: 700; }
 
 /* "Jump" pulse — a quick scale-up on the circle only (never the mover's
@@ -776,7 +795,25 @@
   50% { filter: drop-shadow(0 0 3.5px rgba(232, 163, 61, 0.95)); }
 }
 
-.court-ball circle, .court-ball { fill: #fff; }
+/* The inner spin group carries rotation/scale around its own center,
+   independent of the outer group's translate (which only ever moves the
+   ball, never rotates it) — keeps the two transforms from fighting. */
+.court-ball__spin { transform-box: fill-box; transform-origin: center; }
+.court-ball circle { fill: url(#ball-grad); stroke: rgba(90, 95, 105, 0.3); stroke-width: 0.25; }
+.court-ball__seam { fill: none; stroke: rgba(110, 115, 125, 0.55); stroke-width: 0.35; }
+
+/* A quick fading ghost spawned (throttled) along the ball's own path while
+   it travels — reads as a short motion trail rather than a bare dot
+   sliding across the court. */
+.court-ball-trail {
+  fill: rgba(245, 214, 160, 0.7);
+  pointer-events: none;
+  animation: courtBallTrail 420ms ease-out forwards;
+}
+@keyframes courtBallTrail {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(0.2); opacity: 0; }
+}
 
 /* One-shot arrival ring — spawned and removed by animation.js on every
    waypoint touch, bigger and gold on the final contact. */
